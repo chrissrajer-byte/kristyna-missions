@@ -1,0 +1,631 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Missions">
+<meta name="theme-color" content="#0b0f1f">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<title>Missions</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="">
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
+<style>
+:root{
+  --pink:#ff3d8b; --orange:#ffb347; --teal:#2de2e6; --gold:#ffd166;
+  --bg:#0b0f1f; --panel:rgba(8,10,22,.88); --text:#f5f3ff; --muted:#9aa0c3; --red:#ff5a5a;
+  --safe-top:env(safe-area-inset-top,0px); --safe-bot:env(safe-area-inset-bottom,0px);
+}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--text);
+  font-family:-apple-system,BlinkMacSystemFont,"SF Pro Display","Helvetica Neue",Arial,sans-serif;overflow:hidden;
+  -webkit-user-select:none;user-select:none}
+button{font:inherit;color:inherit;border:0;background:none;cursor:pointer}
+input,textarea,select{font:inherit;-webkit-user-select:text;user-select:text}
+
+/* ---------- Map ---------- */
+#map{position:fixed;inset:0;background:#0b0f1f}
+.leaflet-container{background:#0b0f1f;font-family:inherit}
+.leaflet-tile-pane{filter:invert(1) hue-rotate(185deg) saturate(.7) brightness(.85) contrast(1.05)}
+.leaflet-control-attribution{background:rgba(8,10,22,.6)!important;color:#667!important;font-size:9px!important;
+  margin-bottom:calc(var(--safe-bot) + 84px)!important}
+.leaflet-control-attribution a{color:#889!important}
+.leaflet-control-zoom{display:none}
+.mpin{position:relative;width:44px;height:52px}
+.mpin .halo{position:absolute;left:50%;top:18px;width:34px;height:34px;margin:-17px 0 0 -17px;border-radius:50%;
+  border:3px solid var(--c);animation:halo 2s ease-out infinite}
+@keyframes halo{0%{transform:scale(.6);opacity:.9}100%{transform:scale(2.2);opacity:0}}
+.mpin .body{position:absolute;left:50%;top:0;width:36px;height:36px;margin-left:-18px;border-radius:50% 50% 50% 0;
+  transform:rotate(-45deg);background:var(--c);border:3px solid #0b0f1f;box-shadow:0 4px 14px rgba(0,0,0,.5)}
+.mpin .ico{position:absolute;left:0;right:0;top:7px;text-align:center;font-size:17px;line-height:22px}
+.mpin.done{opacity:.4}.mpin.done .halo{display:none}
+.mpin.temp .body{background:#fff}
+.placing #map{cursor:crosshair}
+
+/* ---------- HUD ---------- */
+#hud,#bar{z-index:450}
+#list{z-index:440}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(var(--safe-top) + 10px) 14px 10px;
+  display:flex;align-items:flex-start;justify-content:space-between;pointer-events:none;
+  background:linear-gradient(to bottom,rgba(11,15,31,.85),rgba(11,15,31,0))}
+#hud > *{pointer-events:auto}
+.stat{background:var(--panel);border:1px solid rgba(255,255,255,.08);border-radius:14px;padding:8px 12px;
+  backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.stat .lbl{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.stat .val{font-size:20px;font-weight:900;font-style:italic;color:var(--pink);text-shadow:0 0 12px rgba(255,61,139,.5)}
+.stat .rank{font-size:11px;color:var(--gold);font-weight:700}
+.iconbtn{width:42px;height:42px;border-radius:14px;background:var(--panel);border:1px solid rgba(255,255,255,.08);
+  display:grid;place-items:center;font-size:19px;backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px)}
+.hud-right{display:flex;gap:8px}
+
+/* Hint box (game-style prompt, top-left) */
+#hint{position:fixed;left:12px;top:calc(var(--safe-top) + 84px);max-width:80%;background:rgba(0,0,0,.78);
+  border-radius:4px;padding:12px 16px;font-size:15px;font-weight:600;line-height:1.4;
+  transform:translateX(-120%);transition:transform .4s cubic-bezier(.2,1.2,.4,1);z-index:500;
+  box-shadow:0 8px 30px rgba(0,0,0,.5)}
+#hint.show{transform:none}
+#hint b{color:var(--pink)}
+.prompt{background:rgba(0,0,0,.78);border-radius:4px;padding:12px 14px;display:flex;gap:12px;align-items:flex-start}
+.prompt .heart{flex:none;width:30px;height:30px;border-radius:50%;background:var(--pink);display:grid;place-items:center;
+  font-size:15px;color:#fff;box-shadow:0 0 14px rgba(255,61,139,.7);animation:beat 1.2s infinite}
+.prompt .pt{font-size:15px;font-weight:700;line-height:1.35}
+.prompt .pt b{color:var(--pink)}
+.prompt .pq{font-size:13px;color:#cfd3ef;margin-top:3px;font-weight:500}
+.place{font-size:13px;color:var(--teal);font-weight:700;margin-top:4px}
+
+/* ---------- Bottom bar ---------- */
+#bar{position:fixed;left:0;right:0;bottom:0;padding:12px 14px calc(var(--safe-bot) + 12px);display:flex;gap:10px;
+  align-items:center;background:linear-gradient(to top,rgba(11,15,31,.95),rgba(11,15,31,0))}
+.seg{flex:1;display:flex;background:var(--panel);border-radius:16px;padding:4px;border:1px solid rgba(255,255,255,.08)}
+.seg button{flex:1;padding:10px 0;border-radius:12px;font-weight:700;font-size:14px;color:var(--muted)}
+.seg button.on{background:rgba(255,61,139,.18);color:var(--text)}
+.fab{width:56px;height:56px;border-radius:18px;font-size:30px;font-weight:300;
+  background:linear-gradient(135deg,var(--pink),var(--orange));box-shadow:0 8px 24px rgba(255,61,139,.45);color:#fff}
+
+/* ---------- List view ---------- */
+#list{position:fixed;inset:0;padding:calc(var(--safe-top) + 84px) 14px calc(var(--safe-bot) + 96px);overflow-y:auto;
+  background:rgba(11,15,31,.92);display:none;-webkit-overflow-scrolling:touch}
+#list.show{display:block}
+#list h3{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--muted);margin:18px 4px 8px}
+.row{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid rgba(255,255,255,.07);
+  border-radius:16px;padding:12px;margin-bottom:8px;width:100%;text-align:left}
+.row .ic{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:22px;
+  background:rgba(255,61,139,.14);flex:none}
+.row.done{opacity:.5}
+.row.done .t{text-decoration:line-through}
+.row .t{font-weight:700;font-size:16px}
+.row .s{font-size:12px;color:var(--muted);margin-top:2px}
+.row .hearts{margin-left:auto;color:var(--pink);font-size:12px;white-space:nowrap}
+.empty{text-align:center;color:var(--muted);margin-top:40px;line-height:1.6}
+
+/* ---------- Sheets ---------- */
+.scrim{position:fixed;inset:0;background:rgba(0,0,0,.5);opacity:0;pointer-events:none;transition:opacity .25s;z-index:600}
+.scrim.show{opacity:1;pointer-events:auto}
+.sheet{position:fixed;left:0;right:0;bottom:0;z-index:601;background:#12162b;border-radius:24px 24px 0 0;
+  padding:8px 18px calc(var(--safe-bot) + 18px);transform:translateY(105%);transition:transform .35s cubic-bezier(.2,.9,.3,1);
+  max-height:92vh;overflow-y:auto;border-top:1px solid rgba(255,255,255,.08);-webkit-overflow-scrolling:touch}
+.sheet.show{transform:none}
+.grab{width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.2);margin:4px auto 14px}
+
+/* Mission card */
+.appreciate{display:flex;align-items:center;gap:8px;font-size:13px;font-weight:800;letter-spacing:.06em;
+  text-transform:uppercase;color:var(--pink)}
+.appreciate .h{font-size:16px;animation:beat 1.2s infinite}
+@keyframes beat{0%,100%{transform:scale(1)}15%{transform:scale(1.25)}30%{transform:scale(1)}}
+.m-title{font-size:30px;font-weight:900;font-style:italic;line-height:1.1;margin:8px 0 6px;letter-spacing:-.01em}
+.m-meta{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.chip{font-size:12px;font-weight:700;padding:6px 10px;border-radius:999px;background:rgba(255,255,255,.07)}
+.chip.red{background:rgba(255,90,90,.18);color:var(--red)}
+.chip.pink{background:rgba(255,61,139,.15);color:var(--pink)}
+.chip.gold{background:rgba(255,209,102,.15);color:var(--gold)}
+.m-note{background:rgba(255,255,255,.04);border-left:3px solid var(--teal);border-radius:4px 10px 10px 4px;
+  padding:10px 12px;font-size:15px;line-height:1.4;color:#dfe2ff;margin:10px 0;white-space:pre-wrap}
+.btn{display:block;width:100%;padding:16px;border-radius:16px;font-weight:800;font-size:16px;margin-top:10px;text-align:center}
+.btn.primary{background:linear-gradient(135deg,var(--pink),var(--orange));color:#fff;box-shadow:0 8px 24px rgba(255,61,139,.35)}
+.btn.ghost{background:rgba(255,255,255,.07)}
+.btn.danger{color:var(--red);background:rgba(255,90,90,.08)}
+.btn.small{padding:12px;font-size:14px}
+
+/* Form */
+label.f{display:block;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:var(--muted);margin:14px 2px 6px}
+.in{width:100%;background:#0b0f1f;border:1px solid rgba(255,255,255,.1);border-radius:14px;padding:13px 14px;color:var(--text);
+  font-size:16px;outline:none}
+.in:focus{border-color:var(--pink)}
+textarea.in{min-height:70px;resize:none}
+.presets{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin:0 -18px;padding-left:18px;padding-right:18px;scrollbar-width:none}
+.presets::-webkit-scrollbar{display:none}
+.preset{flex:none;padding:9px 12px;border-radius:999px;background:rgba(255,255,255,.07);font-size:14px;white-space:nowrap}
+.icons{display:grid;grid-template-columns:repeat(6,1fr);gap:8px}
+.icons button{aspect-ratio:1;border-radius:12px;background:rgba(255,255,255,.05);font-size:22px;border:2px solid transparent}
+.icons button.on{border-color:var(--pink);background:rgba(255,61,139,.15)}
+.stars{display:flex;gap:6px}
+.stars button{font-size:30px;filter:grayscale(1);opacity:.35;transition:transform .15s}
+.stars button.on{filter:none;opacity:1}
+.stars button:active{transform:scale(1.3)}
+.h2{font-size:24px;font-weight:900;font-style:italic;margin:2px 0 4px}
+.sub{color:var(--muted);font-size:14px;margin:0 0 6px;line-height:1.4}
+.roles{display:grid;gap:10px;margin-top:10px}
+.role{padding:16px;border-radius:16px;background:rgba(255,255,255,.05);border:2px solid transparent;text-align:left}
+.role.on{border-color:var(--pink);background:rgba(255,61,139,.1)}
+.role b{display:block;font-size:17px;margin-bottom:2px}
+.role span{font-size:13px;color:var(--muted)}
+
+/* ---------- Splash (Mission Passed / New Mission) ---------- */
+#splash{position:fixed;inset:0;z-index:700;display:none;flex-direction:column;align-items:center;justify-content:center;
+  text-align:center;padding:30px;background:radial-gradient(ellipse at center,rgba(40,10,40,.75),rgba(0,0,0,.92))}
+#splash.show{display:flex}
+#splash .band{width:140%;padding:22px 0;background:linear-gradient(90deg,transparent,rgba(0,0,0,.65) 20%,rgba(0,0,0,.65) 80%,transparent);
+  animation:bandIn .5s ease-out both}
+@keyframes bandIn{from{transform:scaleY(0)}to{transform:scaleY(1)}}
+#splash .big{font-size:clamp(28px,10vw,46px);font-weight:900;font-style:italic;letter-spacing:.01em;white-space:nowrap;text-transform:uppercase;
+  color:var(--gold);text-shadow:0 0 18px rgba(255,209,102,.6),3px 3px 0 #000;animation:bigIn .7s .15s cubic-bezier(.2,1.4,.4,1) both}
+#splash.new .big{color:var(--pink);text-shadow:0 0 18px rgba(255,61,139,.6),3px 3px 0 #000}
+@keyframes bigIn{from{transform:scale(2.4);opacity:0;letter-spacing:.4em}to{transform:none;opacity:1}}
+#splash .what{margin-top:10px;font-size:19px;font-weight:700;animation:fade .5s .6s both}
+#splash .reward{margin-top:16px;font-size:16px;color:var(--pink);font-weight:800;animation:fade .5s .9s both}
+#splash .reward .hh{font-size:26px;letter-spacing:4px;display:block;margin-top:6px}
+#splash .actions{margin-top:28px;width:100%;max-width:340px;animation:fade .5s 1.2s both}
+#splash .tip{font-size:12px;color:var(--muted);margin-top:10px;line-height:1.4}
+@keyframes fade{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+.confetti{position:fixed;top:-20px;font-size:22px;z-index:701;pointer-events:none;animation:fall linear forwards}
+@keyframes fall{to{transform:translateY(110vh) rotate(540deg)}}
+</style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<div id="list"></div>
+
+<div id="hud">
+  <div class="stat">
+    <div class="lbl" id="statLbl">Affection</div>
+    <div class="val" id="statVal">♥ 0</div>
+    <div class="rank" id="statRank">Rookie</div>
+  </div>
+  <div class="hud-right">
+    <button class="iconbtn" id="pasteBtn" title="Paste a mission link">📋</button>
+    <button class="iconbtn" id="settingsBtn" title="Settings">⚙️</button>
+  </div>
+</div>
+
+<div id="hint"></div>
+
+<div id="bar">
+  <div class="seg">
+    <button id="tabMap" class="on">🗺️ Map</button>
+    <button id="tabList">📋 Missions</button>
+  </div>
+  <button class="fab" id="addBtn" aria-label="New mission">＋</button>
+</div>
+
+<div class="scrim" id="scrim"></div>
+<div class="sheet" id="sheet"></div>
+
+<div id="splash"></div>
+
+<script>
+/* ================= State ================= */
+const LS = 'kmissions.v1';
+const DEFAULTS = { her: 'Kristýna', him: 'Kristian', role: null, missions: [] };
+let S = load();
+
+function load(){
+  try { return Object.assign({}, DEFAULTS, JSON.parse(localStorage.getItem(LS) || '{}')); }
+  catch(e){ return {...DEFAULTS}; }
+}
+function save(){ localStorage.setItem(LS, JSON.stringify(S)); }
+
+const ICONS = ['💇‍♂️','💐','🍷','🧽','🛒','🍳','💆‍♀️','🚗','🎁','🧺','🗑️','🏋️','📞','🍫','🕯️','🌅','🔧','⭐'];
+const PRESETS = [
+  ['💇‍♂️','Get a haircut'], ['💐','Bring me flowers'], ['🍷','Plan a date night'], ['🍳','Cook dinner tonight'],
+  ['🧽','Do the dishes'], ['🗑️','Take out the trash'], ['💆‍♀️','Give me a massage'], ['🍫','Buy my favorite dessert'],
+  ['🚗','Wash the car'], ['🧺','Do the laundry'], ['🔧','Fix that thing you promised'], ['🌅','Take me for a walk'],
+  ['📞','Call your mom'], ['🕯️','Run me a bath'], ['🏋️','Go to the gym'], ['🎁','Surprise me']
+];
+const RANKS = [[0,'Rookie'],[5,'Errand Runner'],[15,'Reliable'],[30,'Boyfriend Material'],[60,'Husband of the Year'],[100,'Living Legend']];
+
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,7);
+const isGiver = () => S.role === 'her';
+const standalone = () => window.navigator.standalone === true || matchMedia('(display-mode: standalone)').matches;
+
+/* Unicode-safe base64url for share links */
+function enc(obj){
+  const bytes = new TextEncoder().encode(JSON.stringify(obj));
+  let bin = ''; bytes.forEach(b => bin += String.fromCharCode(b));
+  return btoa(bin).replace(/\+/g,'-').replace(/\//g,'_').replace(/=+$/,'');
+}
+function dec(str){
+  str = str.replace(/-/g,'+').replace(/_/g,'/'); while (str.length % 4) str += '=';
+  const bin = atob(str); const bytes = Uint8Array.from(bin, c => c.charCodeAt(0));
+  return JSON.parse(new TextDecoder().decode(bytes));
+}
+const baseUrl = () => location.origin + location.pathname;
+
+/* ================= Map (Czech Republic) ================= */
+function rng(seed){ let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
+function hash(str){ let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
+
+const CZ_BOUNDS = [[48.2, 11.5], [51.4, 19.4]];
+let map, layer, tempMarker = null;
+
+function initMap(){
+  if (!window.L) { $('#map').innerHTML = '<div class="empty" style="padding-top:45vh">The map needs an internet connection 🌍</div>'; return; }
+  map = L.map('map', { zoomControl: false, maxBounds: CZ_BOUNDS, maxBoundsViscosity: 0.8, minZoom: 6, maxZoom: 18 })
+    .fitBounds([[48.55, 12.09], [51.06, 18.86]]);
+  L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
+    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
+  }).addTo(map);
+  layer = L.layerGroup().addTo(map);
+  map.on('click', e => {
+    if (!isGiver()) return;
+    dropTemp(e.latlng);
+    openCreate(null, e.latlng);
+  });
+}
+
+function pinIcon(m, temp){
+  const done = m && m.status === 'done';
+  const col = temp ? '#ffffff' : done ? '#7c83a8' : (isOverdue(m) ? '#ff5a5a' : '#ff3d8b');
+  return L.divIcon({
+    className: '', iconSize: [44, 52], iconAnchor: [22, 46],
+    html: `<div class="mpin ${done?'done':''} ${temp?'temp':''}" style="--c:${col}">
+      <div class="halo"></div><div class="body"></div><div class="ico">${temp ? '📍' : done ? '✓' : esc(m.icon)}</div></div>`
+  });
+}
+function dropTemp(latlng){ clearTemp(); if (map) tempMarker = L.marker(latlng, { icon: pinIcon(null, true), interactive: false }).addTo(map); }
+function clearTemp(){ if (tempMarker) { tempMarker.remove(); tempMarker = null; } }
+
+function mPos(m){
+  if (typeof m.lat === 'number') return [m.lat, m.lng];
+  const r = rng(hash(m.id)); return [49.3 + r()*1.2, 13.2 + r()*4.5];
+}
+
+function renderMap(){
+  if (!map) return;
+  layer.clearLayers();
+  S.missions.forEach(m => {
+    L.marker(mPos(m), { icon: pinIcon(m), zIndexOffset: m.status === 'done' ? 0 : 1000 })
+      .on('click', () => { focusPin(m); openMission(m.id); }).addTo(layer);
+  });
+}
+
+/* Center a pin in the visible area above the bottom sheet */
+function focusPin(m, zoom){
+  if (!map) return;
+  const z = zoom || map.getZoom();
+  const p = map.project(mPos(m), z).add([0, window.innerHeight * 0.25]);
+  map.setView(map.unproject(p, z), z, { animate: true });
+}
+
+/* Friendly place name (e.g. "Brno-střed") for a point */
+async function placeName(lat, lng){
+  try {
+    const r = await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&zoom=14&accept-language=cs&lat=${lat.toFixed(5)}&lon=${lng.toFixed(5)}`);
+    const a = (await r.json()).address || {};
+    return a.suburb || a.village || a.town || a.city || a.municipality || a.county || '';
+  } catch(e){ return ''; }
+}
+
+/* ================= List ================= */
+function renderList(){
+  const active = S.missions.filter(m => m.status !== 'done').sort((a,b) => (a.due||'9') < (b.due||'9') ? -1 : 1);
+  const done = S.missions.filter(m => m.status === 'done').sort((a,b) => (b.doneAt||0) - (a.doneAt||0));
+  const row = m => `<button class="row ${m.status==='done'?'done':''}" data-id="${m.id}">
+      <div class="ic">${esc(m.icon)}</div>
+      <div><div class="t">${esc(m.title)}</div><div class="s">${m.status==='done' ? 'Passed ' + fmtDate(new Date(m.doneAt).toISOString()) : dueText(m)}</div></div>
+      <div class="hearts">${'♥'.repeat(m.reward)}</div></button>`;
+  let html = '';
+  if (!S.missions.length) {
+    html = `<div class="empty">No missions yet.<br>${isGiver() ? 'Tap <b>＋</b> to give ' + esc(S.him) + ' something to do.' : 'Waiting for ' + esc(S.her) + ' to send you a mission…<br>When she does, open the link or tap 📋.'}</div>`;
+  } else {
+    html += `<h3>Active · ${active.length}</h3>` + (active.map(row).join('') || `<div class="empty" style="margin:10px">All clear. ${esc(S.her)} is happy. For now.</div>`);
+    if (done.length) html += `<h3>Mission Passed · ${done.length}</h3>` + done.map(row).join('');
+  }
+  $('#list').innerHTML = html;
+  $('#list').querySelectorAll('.row').forEach(r => r.addEventListener('click', () => openMission(r.dataset.id)));
+}
+
+/* ================= HUD ================= */
+function renderHud(){
+  const pts = S.missions.filter(m => m.status === 'done').reduce((a,m) => a + m.reward, 0);
+  let rank = RANKS[0][1]; RANKS.forEach(([n,t]) => { if (pts >= n) rank = t; });
+  $('#statLbl').textContent = isGiver() ? `${S.him}'s affection` : `${S.her}'s affection`;
+  $('#statVal').textContent = '♥ ' + pts;
+  $('#statRank').textContent = rank;
+}
+
+function render(){ renderMap(); renderList(); renderHud(); }
+
+/* ================= Dates ================= */
+function fmtDate(iso){
+  if (!iso) return '';
+  const d = new Date(iso), now = new Date();
+  const sameDay = d.toDateString() === now.toDateString();
+  const tmr = new Date(now); tmr.setDate(now.getDate()+1);
+  const time = d.toLocaleTimeString([], {hour:'2-digit', minute:'2-digit'});
+  if (sameDay) return 'today ' + time;
+  if (d.toDateString() === tmr.toDateString()) return 'tomorrow ' + time;
+  return d.toLocaleDateString([], {weekday:'short', day:'numeric', month:'short'}) + ' ' + time;
+}
+const isOverdue = m => m.status !== 'done' && m.due && new Date(m.due) < new Date();
+const dueText = m => !m.due ? 'Whenever (but soon)' : (isOverdue(m) ? 'OVERDUE · was ' : 'By ') + fmtDate(m.due);
+
+/* ================= Sheets ================= */
+function openSheet(html){
+  $('#sheet').innerHTML = '<div class="grab"></div>' + html;
+  $('#scrim').classList.add('show'); $('#sheet').classList.add('show');
+}
+function closeSheet(){ $('#scrim').classList.remove('show'); $('#sheet').classList.remove('show'); clearTemp && clearTemp(); }
+$('#scrim').addEventListener('click', closeSheet);
+
+function openMission(id){
+  const m = S.missions.find(x => x.id === id); if (!m) return;
+  const done = m.status === 'done';
+  let actions = '';
+  if (!done) {
+    if (isGiver()) {
+      actions = `<button class="btn primary" id="aSend">📤 Send to ${esc(S.him)}</button>
+                 <button class="btn ghost small" id="aPass">Mark as passed myself</button>`;
+    } else {
+      actions = `<button class="btn primary" id="aPass">✓ Mission Passed</button>`;
+    }
+  } else if (!isGiver()) {
+    actions = `<button class="btn primary" id="aReport">📤 Tell ${esc(S.her)} it's done</button>`;
+  }
+  actions += `<button class="btn danger small" id="aDel">${done ? 'Remove' : 'Abandon mission'}</button>`;
+
+  openSheet(`
+    <div class="prompt">
+      <div class="heart">♥</div>
+      <div><div class="pt"><b>${esc(S.her)}</b> will appreciate this.</div>
+      <div class="pq">${esc(m.title)}</div></div>
+    </div>
+    <div class="m-title">${esc(m.icon)} ${esc(m.title)}</div>
+    ${m.place ? `<div class="place">📍 ${esc(m.place)}</div>` : ''}
+    <div class="m-meta">
+      ${done ? `<span class="chip gold">✓ Passed ${fmtDate(new Date(m.doneAt).toISOString())}</span>`
+             : `<span class="chip ${isOverdue(m)?'red':''}">⏱ ${dueText(m)}</span>`}
+      <span class="chip pink">Reward ${'♥'.repeat(m.reward)}</span>
+    </div>
+    ${m.note ? `<div class="m-note">${esc(m.note)}</div>` : ''}
+    ${actions}
+  `);
+  $('#aSend') && ($('#aSend').onclick = () => shareMission(m));
+  $('#aPass') && ($('#aPass').onclick = () => passMission(m.id));
+  $('#aReport') && ($('#aReport').onclick = () => shareDone(m));
+  $('#aDel').onclick = () => {
+    if (!confirm(done ? 'Remove this mission from the list?' : 'Abandon this mission? ' + S.her + ' will NOT appreciate this.')) return;
+    S.missions = S.missions.filter(x => x.id !== m.id); save(); render(); closeSheet();
+  };
+}
+
+function openCreate(prefill, latlng){
+  if (!latlng && map) latlng = map.getCenter();
+  let place = '';
+  if (latlng) placeName(latlng.lat, latlng.lng).then(p => { place = p; const el = $('#fPlace'); if (el && p) el.textContent = '📍 ' + p; });
+  let icon = prefill?.icon || '⭐', reward = 3;
+  const defDue = new Date(); defDue.setDate(defDue.getDate()+1); defDue.setHours(18,0,0,0);
+  const local = d => new Date(d.getTime() - d.getTimezoneOffset()*60000).toISOString().slice(0,16);
+  openSheet(`
+    <div class="h2">New mission</div>
+    <p class="sub">What would make you happy? ${esc(S.him)} gets a marker on the map.</p>
+    <div class="place" id="fPlace" style="margin-bottom:10px">📍 Pinned on the map</div>
+    <div class="presets">${PRESETS.map(([i,t]) => `<button class="preset" data-i="${i}" data-t="${esc(t)}">${i} ${esc(t)}</button>`).join('')}</div>
+    <label class="f">Mission</label>
+    <input class="in" id="fTitle" maxlength="60" placeholder="e.g. Get a haircut" value="${esc(prefill?.title||'')}">
+    <label class="f">Icon</label>
+    <div class="icons">${ICONS.map(i => `<button data-i="${i}" class="${i===icon?'on':''}">${i}</button>`).join('')}</div>
+    <label class="f">Deadline</label>
+    <input class="in" id="fDue" type="datetime-local" value="${local(defDue)}">
+    <label class="f">How happy will it make you?</label>
+    <div class="stars" id="fStars">${[1,2,3,4,5].map(n => `<button data-n="${n}" class="${n<=reward?'on':''}">♥️</button>`).join('')}</div>
+    <label class="f">Note (optional)</label>
+    <textarea class="in" id="fNote" maxlength="240" placeholder="Details, hints, threats…"></textarea>
+    <button class="btn primary" id="fSave">Create &amp; send 📤</button>
+    <button class="btn ghost small" id="fSaveOnly">Just save it</button>
+  `);
+  const setIcon = i => { icon = i; document.querySelectorAll('.icons button').forEach(b => b.classList.toggle('on', b.dataset.i === i)); };
+  document.querySelectorAll('.icons button').forEach(b => b.onclick = () => setIcon(b.dataset.i));
+  document.querySelectorAll('.preset').forEach(b => b.onclick = () => { $('#fTitle').value = b.dataset.t; setIcon(b.dataset.i); });
+  document.querySelectorAll('#fStars button').forEach(b => b.onclick = () => {
+    reward = +b.dataset.n; document.querySelectorAll('#fStars button').forEach(x => x.classList.toggle('on', +x.dataset.n <= reward));
+  });
+  const make = () => {
+    const title = $('#fTitle').value.trim();
+    if (!title) { $('#fTitle').focus(); $('#fTitle').style.borderColor = 'var(--red)'; return null; }
+    const due = $('#fDue').value ? new Date($('#fDue').value).toISOString() : '';
+    const m = { id: uid(), title, icon, due, reward, note: $('#fNote').value.trim(), created: Date.now(), status: 'active',
+                lat: latlng ? +latlng.lat.toFixed(5) : undefined, lng: latlng ? +latlng.lng.toFixed(5) : undefined, place };
+    S.missions.push(m); save(); clearTemp(); render(); closeSheet();
+    return m;
+  };
+  $('#fSave').onclick = () => { const m = make(); if (m) setTimeout(() => shareMission(m), 350); };
+  $('#fSaveOnly').onclick = () => { const m = make(); if (m) hint(`Mission saved. <b>${esc(S.him)}</b> will be thrilled.`); };
+}
+
+function openSettings(first){
+  let role = S.role || 'her';
+  openSheet(`
+    <div class="h2">${first ? 'Welcome 💖' : 'Settings'}</div>
+    <p class="sub">${first ? 'Who is using this phone?' : ''}</p>
+    <div class="roles">
+      <button class="role ${role==='her'?'on':''}" data-r="her"><b>👑 I give the missions</b><span>Create tasks and send them over.</span></button>
+      <button class="role ${role==='him'?'on':''}" data-r="him"><b>🫡 I do the missions</b><span>Receive tasks, complete them, earn affection.</span></button>
+    </div>
+    <label class="f">Her name</label>
+    <input class="in" id="sHer" value="${esc(S.her)}" maxlength="24">
+    <label class="f">His name</label>
+    <input class="in" id="sHim" value="${esc(S.him)}" maxlength="24">
+    <button class="btn primary" id="sSave">${first ? "Let's go" : 'Save'}</button>
+    ${first ? '' : `<p class="tip sub" style="margin-top:16px;font-size:12px">Tip: when a mission link opens in Safari instead of this app, tap “Copy for app”, then tap 📋 here.</p>`}
+  `);
+  document.querySelectorAll('.role').forEach(b => b.onclick = () => {
+    role = b.dataset.r; document.querySelectorAll('.role').forEach(x => x.classList.toggle('on', x === b));
+  });
+  $('#sSave').onclick = () => {
+    S.role = role; S.her = $('#sHer').value.trim() || 'Kristýna'; S.him = $('#sHim').value.trim() || 'Kristian';
+    save(); closeSheet(); applyRole(); render();
+    if (first) hint(isGiver() ? `Tap <b>＋</b> to create the first mission.` : `When <b>${esc(S.her)}</b> sends a mission, it shows up on your map.`);
+  };
+}
+
+/* ================= Actions ================= */
+async function shareLink(url, text){
+  try {
+    if (navigator.share) { await navigator.share({ text: text + '\n' + url }); return; }
+  } catch(e){ if (e.name === 'AbortError') return; }
+  try { await navigator.clipboard.writeText(url); hint('Link copied. Paste it into Messages 💬'); }
+  catch(e){ prompt('Copy this link:', url); }
+}
+function shareMission(m){
+  const url = baseUrl() + '#m=' + enc({ i: m.id, t: m.title, c: m.icon, d: m.due, r: m.reward, n: m.note, h: S.her, k: S.him, y: m.lat, x: m.lng, p: m.place });
+  shareLink(url, `🎯 New mission: ${m.icon} ${m.title}\n${S.her} will appreciate this ♥`);
+}
+function shareDone(m){
+  const url = baseUrl() + '#d=' + enc({ i: m.id, t: m.title, c: m.icon, r: m.reward, a: m.doneAt, k: S.him });
+  shareLink(url, `✅ MISSION PASSED: ${m.icon} ${m.title}`);
+}
+function passMission(id){
+  const m = S.missions.find(x => x.id === id); if (!m) return;
+  m.status = 'done'; m.doneAt = Date.now(); save(); render(); closeSheet();
+  splash('passed', m);
+}
+
+/* ================= Incoming links ================= */
+function handleIncoming(hashStr){
+  const mm = hashStr.match(/[#&]?(m|d)=([A-Za-z0-9_\-]+)/);
+  if (!mm) return false;
+  let data; try { data = dec(mm[2]); } catch(e){ hint('That link looks broken 🤔'); return true; }
+  if (mm[1] === 'm') {
+    if (!S.role) { S.role = 'him'; }
+    if (data.h) S.her = data.h; if (data.k) S.him = data.k;
+    let m = S.missions.find(x => x.id === data.i);
+    if (!m) {
+      m = { id: data.i, title: data.t, icon: data.c || '⭐', due: data.d || '', reward: data.r || 3, note: data.n || '', created: Date.now(), status: 'active',
+            lat: data.y, lng: data.x, place: data.p || '' };
+      S.missions.push(m);
+    }
+    save(); applyRole(); render(); splash('new', m, mm[0]);
+    if (map && typeof m.lat === 'number') map.setView([m.lat, m.lng], 11);
+  } else {
+    let m = S.missions.find(x => x.id === data.i);
+    if (!m) { m = { id: data.i, title: data.t, icon: data.c || '⭐', due: '', reward: data.r || 3, note: '', created: Date.now() }; S.missions.push(m); }
+    m.status = 'done'; m.doneAt = data.a || Date.now();
+    save(); render(); splash('report', m, mm[0], data.k);
+  }
+  return true;
+}
+
+$('#pasteBtn').onclick = async () => {
+  let txt = '';
+  try { txt = await navigator.clipboard.readText(); } catch(e){}
+  if (!txt || !/[#&](m|d)=/.test(txt)) txt = prompt('Paste the mission link here:') || '';
+  if (!handleIncoming(txt)) { if (txt) hint('No mission found in that link.'); }
+};
+
+/* ================= Splash & effects ================= */
+function splash(kind, m, rawHash, who){
+  const el = $('#splash');
+  el.className = 'show' + (kind === 'new' ? ' new' : '');
+  const showCopy = rawHash && !standalone();
+  if (kind === 'new') {
+    el.innerHTML = `<div class="band"><div class="big">New Mission</div></div>
+      <div class="what">${esc(m.icon)} ${esc(m.title)}</div>
+      <div class="reward">${esc(S.her)} will appreciate this<span class="hh">${'♥'.repeat(m.reward)}</span></div>
+      <div class="actions">
+        <button class="btn primary" id="spOk">Accept mission</button>
+        ${showCopy ? `<button class="btn ghost small" id="spCopy">Copy for Home Screen app</button>
+        <div class="tip">Using the Home Screen app? Tap Copy, open the app, then tap 📋.</div>` : ''}
+      </div>`;
+    sfx('new');
+  } else {
+    const title = kind === 'passed' ? 'Mission Passed' : 'Mission Passed';
+    const sub = kind === 'report' ? `${esc(who || S.him)} did it: ${esc(m.icon)} ${esc(m.title)}` : `${esc(m.icon)} ${esc(m.title)}`;
+    const rew = kind === 'report' ? `${esc(who || S.him)} earned` : `${esc(S.her)}'s affection`;
+    el.innerHTML = `<div class="band"><div class="big">${title}</div></div>
+      <div class="what">${sub}</div>
+      <div class="reward">${rew} +${m.reward}<span class="hh">${'♥'.repeat(m.reward)}</span></div>
+      <div class="actions">
+        ${kind === 'passed' && !isGiver() ? `<button class="btn primary" id="spReport">📤 Tell ${esc(S.her)}</button>` : ''}
+        ${showCopy ? `<button class="btn ghost small" id="spCopy">Copy for Home Screen app</button>` : ''}
+        <button class="btn ghost" id="spOk">Continue</button>
+      </div>`;
+    sfx('passed'); confetti();
+  }
+  $('#spOk').onclick = () => { el.className = ''; };
+  $('#spReport') && ($('#spReport').onclick = () => { el.className = ''; shareDone(m); });
+  $('#spCopy') && ($('#spCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText(baseUrl() + rawHash.replace(/^&/, '#')); $('#spCopy').textContent = 'Copied ✓'; } catch(e){}
+  });
+}
+
+function confetti(){
+  const items = ['♥','💖','✨','💕','⭐'];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement('div'); c.className = 'confetti';
+    c.textContent = items[i % items.length];
+    c.style.left = Math.random()*100 + 'vw';
+    c.style.animationDuration = 2 + Math.random()*2.5 + 's';
+    c.style.animationDelay = Math.random()*0.8 + 's';
+    c.style.color = ['#ff3d8b','#ffd166','#2de2e6'][i%3];
+    document.body.appendChild(c); setTimeout(() => c.remove(), 5500);
+  }
+}
+
+let actx;
+function sfx(kind){
+  try {
+    actx = actx || new (window.AudioContext || window.webkitAudioContext)();
+    const t0 = actx.currentTime;
+    const notes = kind === 'passed' ? [[392,0,.18],[523,.16,.18],[659,.32,.18],[784,.48,.5],[659,.62,.12],[784,.74,.7]]
+                                    : [[440,0,.12],[554,.12,.12],[659,.24,.35]];
+    notes.forEach(([f, at, dur]) => {
+      const o = actx.createOscillator(), g = actx.createGain();
+      o.type = 'square'; o.frequency.value = f;
+      g.gain.setValueAtTime(0, t0+at); g.gain.linearRampToValueAtTime(.08, t0+at+.02); g.gain.exponentialRampToValueAtTime(.001, t0+at+dur);
+      o.connect(g).connect(actx.destination); o.start(t0+at); o.stop(t0+at+dur+.05);
+    });
+  } catch(e){}
+}
+
+let hintTimer;
+function hint(html){
+  const h = $('#hint'); h.innerHTML = html; h.classList.add('show');
+  clearTimeout(hintTimer); hintTimer = setTimeout(() => h.classList.remove('show'), 4200);
+}
+
+/* ================= Wiring ================= */
+function applyRole(){ $('#addBtn').style.display = isGiver() ? '' : 'none'; }
+$('#tabMap').onclick = () => { $('#tabMap').classList.add('on'); $('#tabList').classList.remove('on'); $('#list').classList.remove('show'); };
+$('#tabList').onclick = () => { $('#tabList').classList.add('on'); $('#tabMap').classList.remove('on'); $('#list').classList.add('show'); };
+$('#addBtn').onclick = () => {
+  $('#tabMap').click();
+  hint(`Tap the spot on the map where <b>${esc(S.him)}</b> should do it.`);
+};
+$('#settingsBtn').onclick = () => openSettings(false);
+
+initMap(); applyRole(); render();
+if (!handleIncoming(location.hash)) {
+  if (!S.role) openSettings(true);
+  else {
+    const active = S.missions.filter(m => m.status !== 'done');
+    const overdue = active.filter(isOverdue);
+    if (!isGiver() && active.length) {
+      setTimeout(() => hint(overdue.length
+        ? `⚠️ ${overdue.length} mission${overdue.length>1?'s':''} overdue. <b>${esc(S.her)}</b> has noticed.`
+        : `${active.length} mission${active.length>1?'s':''} available. <b>${esc(S.her)}</b> will appreciate this.`), 600);
+    }
+  }
+}
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+setInterval(renderMap, 60000); // refresh overdue colors
+</script>
+</body>
+</html>
