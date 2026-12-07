@@ -252,13 +252,13 @@ const baseUrl = () => location.origin + location.pathname;
 function rng(seed){ let s = seed >>> 0; return () => (s = (s * 1664525 + 1013904223) >>> 0) / 4294967296; }
 function hash(str){ let h = 2166136261; for (const c of str) { h ^= c.charCodeAt(0); h = Math.imul(h, 16777619); } return h >>> 0; }
 
-const CZ_BOUNDS = [[48.2, 11.5], [51.4, 19.4]];
+const CZ_BOUNDS = [[46.8, 10.0], [52.6, 20.8]];
 let map, layer, tempMarker = null;
 
 function initMap(){
   if (!window.L) { $('#map').innerHTML = '<div class="empty" style="padding-top:45vh">The map needs an internet connection 🌍</div>'; return; }
   map = L.map('map', { zoomControl: false, maxBounds: CZ_BOUNDS, maxBoundsViscosity: 0.8, minZoom: 6, maxZoom: 18 })
-    .fitBounds([[48.55, 12.09], [51.06, 18.86]]);
+    .setView([49.6, 15.45], window.innerWidth < 600 ? 7 : 8);
   L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     maxZoom: 19, attribution: '&copy; OpenStreetMap contributors'
   }).addTo(map);
